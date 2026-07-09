@@ -27,3 +27,13 @@ A backend web application built with Flask and SQLite that generates short URLs,
 2. Install dependencies with `pip install -r requirements.txt`
 3. Run the app with `python app.py`
 4. Open `http://127.0.0.1:5000` in your browser
+
+## Architecture
+The application uses a simple backend architecture:
+Client (browser)
+↓
+Flask server
+↓
+SQLite database
+
+Flask handles HTTP requests, generates short codes, stores mappings in SQLite, and redirects users to the original URL.
