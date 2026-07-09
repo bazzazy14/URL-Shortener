@@ -13,6 +13,7 @@ A backend web application built with Flask and SQLite that generates short URLs,
 - Python
 - Flask
 - SQLite
+- Threading
 - HTML
 - CSS
 - Git
@@ -22,17 +23,43 @@ A backend web application built with Flask and SQLite that generates short URLs,
 - `GET /api/stats/<short_code>` to retrieve click statistics
 - `GET /<short_code>` to redirect to the original URL
 
+## Concurrency Safety
+The original check-then-act logic for creating a short code had a race
+condition: if two requests for the *same* URL arrived at nearly the same
+time, both could check the database, find no existing code, and each
+insert a *different* short code for the same URL - creating duplicate
+entries.
+
+This is fixed with a `threading.Lock()` (`url_lock` in `app.py`) that
+makes the "check for an existing code, else create and insert one"
+sequence atomic across threads. `run_concurrent`-style testing in
+`test_race_condition.py` fires 25 simultaneous requests at the same URL
+and confirms:
+- Without the lock: multiple distinct short codes get created for one URL
+  (the bug, reproduced)
+- With the lock: exactly one short code is ever created (the fix)
+
+Run the test yourself:
+```
+python test_race_condition.py
+```
+
+Note: the click counter (`increment_clicks`) does *not* need an explicit
+lock, since `UPDATE links SET clicks = clicks + 1` is a single SQL
+statement that SQLite executes atomically - the read and write happen
+together at the database level.
+
 ## How to Run
 1. Create and activate a virtual environment
 2. Install dependencies with `pip install -r requirements.txt`
 3. Run the app with `python app.py`
-4. Open `http://127.0.0.1:5000` in your browser
+4. Open `http://127.0.0.1:5001` in your browser
 
 ## Architecture
 The application uses a simple backend architecture:
 Client (browser)
 ↓
-Flask server
+Flask server (multi-threaded, with a lock protecting short-code creation)
 ↓
 SQLite database
 
